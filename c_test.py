@@ -7,7 +7,7 @@ from tabulate import tabulate
 from timeit import default_timer as timer
 from datetime import datetime
 
-def evaluate(name: str, hanzis: pd.DataFrame, total_hanzis: int, sequence: list, study: bool = False):
+def evaluate(name: str, hanzis: pd.DataFrame, total_hanzis: int, sequence: list, study: bool = False) -> None:
     """
     Evaluate every hanzi and stores the performance in the database.
 
@@ -39,10 +39,13 @@ def evaluate(name: str, hanzis: pd.DataFrame, total_hanzis: int, sequence: list,
             rand_hanzi = hanzis.iloc[sequence[i]].meaning.split(",")[0].replace("_", " ")
             actual_hanzi = hanzis.iloc[sequence[i]].hanzi
             hint = hanzis.iloc[sequence[i]].examples.split(",")
+
             index = 0
-            if len(hint) > 1:
-                index = random.randint(0, len(hint) - 1)
-            print("\n","="*56,  f"\n  Hint: {hint[index].replace(actual_hanzi, "_")}\n" ,"="*56, "\n")
+            index = random.randint(0, len(hint) - 1)
+            hint = hint[index]
+            hint = hint.replace(actual_hanzi, "_")
+            print("\n","="*56,  f"\n  Hint: {hint}\n", "="*56, "\n")
+
             ans = input(f" {" "*15} | Hanzi | Pinyin | Tones\n {rand_hanzi.title()}: ")
             ans = ans.split(",")
             if len(ans) != elements:
@@ -74,6 +77,9 @@ def evaluate(name: str, hanzis: pd.DataFrame, total_hanzis: int, sequence: list,
         
         if wrong_ans:
             list_wrong_ans.append(i)
+            if study:
+                print("> Right answer: \n", hanzis.iloc[sequence[i]])
+                input("\n> Press enter to continue...")
 
         if study == False:
             answer.append(hanzis.iloc[sequence[i]].hanzi)
@@ -102,7 +108,7 @@ def evaluate(name: str, hanzis: pd.DataFrame, total_hanzis: int, sequence: list,
                 prev = pd.concat([prev, hanzis.iloc[sequence[i]].to_frame().T])
         
         print("\n","-"*37)
-        print("> Wrong answers:")
+        print("> Wrong answers:\n")
 
         '''fig, ax =plt.subplots(figsize=(8,3))
         ax.axis("tight")
@@ -133,7 +139,7 @@ def evaluate(name: str, hanzis: pd.DataFrame, total_hanzis: int, sequence: list,
             """, answers)
 
 
-def partial_exam(name:str, seq: list, size: int = 0, study: bool = False):
+def partial_exam(name:str, seq: list, size: int = 0, study: bool = False) -> None:
     """
     Make an examination of a custom number of chinese characters.
 
@@ -153,14 +159,9 @@ def partial_exam(name:str, seq: list, size: int = 0, study: bool = False):
     with sqlite3.connect("chinese_test.db") as db:
         hanzis = pd.read_sql_query("SELECT * FROM hanzi", db)
 
-    if study:
-        study = True
-    else:
-        study = False
-
     evaluate(name=name, hanzis=hanzis, total_hanzis=size, sequence=sequence, study=study)
     
-def complete_exam(name: str):
+def complete_exam(name: str) -> None:
     """
     Make an examination of all chinese characters.
 
@@ -263,25 +264,37 @@ def response_time(start: float, end: float) -> float:
     total_time = end - start
     return total_time
 
-def choose_hanzis():
+def choose_hanzis() -> None:
+    """
+    Hanzi selector
+    """
     with sqlite3.connect("chinese_test.db") as db:
-        num_hanzi = pd.read_sql_query("SELECT COUNT(*) FROM hanzi", db)
-        num_hanzi = int(num_hanzi.iloc[0])
+        cursor = db.cursor()
+        cursor.execute("SELECT COUNT(*) cnt FROM hanzi")
+        row = cursor.fetchone()
+        num_hanzi = row[0]
     print("> Number of hanzi available: ", num_hanzi)
-    opc = input("> Do you want to pick a random hanzi list or a section hanzi list? (r/s): ")
-    if opc.lower().strip() == "r":
-        opc = input("> How many characters do you want to test?: ")
-        opc = int(opc)
-        boundaries = random_limits(size=opc, maxim=num_hanzi)
-        return [boundaries, opc]
-    elif opc == "s":
-        opc = input("> Give me the min and max number in the sequence separetated by comma (in that order): ")
-        opc = opc.split(",")
-        opc = [int(opc[0]), int(opc[1])]
-        return [opc, 0]
+    incorrect = True
+    while incorrect:
+        opc = input("> Do you want to pick a random hanzi list or a section hanzi list? (r/s): ")
+        if opc.lower().strip() == "r":
+            opc = input("> How many characters do you want to test?: ")
+            opc = int(opc)
+            boundaries = random_limits(size=opc, maxim=num_hanzi)
+            return [boundaries, opc]
+        elif opc == "s":
+            opc = input("> Give me the min and max number in the sequence separetated by comma (in that order): ")
+            opc = opc.split(",")
+            opc = [int(opc[0]), int(opc[1])]
+            return [opc, 0]
+        else:
+            print("\n> Invalid option. Try again... \n")
 
-
-if __name__ == "__main__":
+def get_name() -> None:
+    """
+    Get person name. 
+    """
+    clear_console()
     wait_ans = True
     while wait_ans:
         name = input("> Give me yor name: ")
@@ -290,29 +303,31 @@ if __name__ == "__main__":
         if affirm.lower().strip():
             wait_ans = False
 
+if __name__ == "__main__":
     wait_ans = True
     while wait_ans:
         clear_console()
         print("> Choose a function")
-        opc = input(" (p) Partial exam\n (c) Complete exam\n (s) Study  \n (e) Exit \n >>> ")
+        opc = input(" (P) Partial exam\n (C) Complete exam\n (S) Study  \n (E) Exit \n >>> ")
         opc = opc.lower().strip()
 
         if opc == "c":
+            name = get_name()
             complete_exam(name=name)
             wait_ans = False
         elif opc == "p":
-            clear_console()
+            name = get_name()
             seq, size = choose_hanzis()
             partial_exam(name=name, seq=seq, size=size)
             wait_ans = False
         elif opc == "s":
             clear_console()
             seq, size = choose_hanzis()
-            partial_exam(name=name, seq=seq, size=size, study=True)
+            partial_exam(name="NA", seq=seq, size=size, study=True)
             wait_ans = False
         elif opc == "e":
             wait_ans = False
         else:
-            print(f"> Option “{opc}” doesn't exists. Ending program...")
+            print(f"> Option “{opc}” doesn't exists.")
 
     
